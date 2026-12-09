@@ -38,7 +38,7 @@
         h1 { 
             color: #fceea7; font-size: 32px; margin: 0; font-weight: 400; 
             letter-spacing: 4px; 
-            text-shadow: 0 0 50px rgba(252, 238, 167, 0.6); 
+            text-shadow: 0 0 20px rgba(252, 238, 167, 0.4); 
             background: linear-gradient(to bottom, #fff, #eebb66);
             -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
             font-family: 'Cinzel', 'Times New Roman', serif;
@@ -169,7 +169,7 @@
             transition: opacity 0.4s ease-out;
             z-index: 50;
             letter-spacing: 1px;
-            box-shadow: 0 0 20px rgba(212, 175, 55, 0.3);
+            box-shadow: 0 0 10px rgba(212, 175, 55, 0.2);
         }
 
         .camera-selector {
@@ -297,7 +297,6 @@
         <div class="gesture-item"><span class="gesture-icon">👋</span> 挥手 - 缩小</div>
     </div>
 
-    <!-- 摄像头预览设为可见，方便用户确认摄像头是否工作 -->
     <video id="webcam" autoplay playsinline muted style="position: absolute; bottom: 20px; right: 70px; width: 100px; height: 75px; object-fit: cover; border-radius: 8px; border: 2px solid rgba(212,175,55,0.5); opacity: 0.5; z-index: 99; transform: scaleX(-1);"></video>
 
     <script type="module">
@@ -368,9 +367,8 @@
         let photoMeshGroup = new THREE.Group();
         let handLandmarker, video, stream;
         let caneTexture; 
-        let currentCameraFacing = 'user'; // 移动端默认前置，通常用于手势
+        let currentCameraFacing = 'user';
 
-        // 音频相关全局变量
         let currentAudio = null;
         let isAudioPlaying = false;
 
@@ -378,17 +376,17 @@
         let starMesh = null, starGlow = null, starPointLight = null;
         let starFade = 1;
 
-        // ★ 星愿文字与星星粒子系统
         let wishText = 'Merry Christmas';
         let wishStars = null;
-        let wishStarCount = 15000;       
+        
+        // ★ 增加粒子总数，保证复杂字体的像素点都能被覆盖
+        let wishStarCount = 28000;       
         let wishStarPositions = null;   
         let wishStarStartPositions = null; 
         let wishStarTargets = [];       
         let wishStarDelays = null;      
 
         async function init() {
-            // 注册全局提示函数
             window.showToast = function(msg, duration=3000) {
                 const toast = document.getElementById('toast');
                 toast.innerText = msg;
@@ -413,10 +411,8 @@
             setupPostProcessing();
             setupEvents();
             
-            // 初始化背景音乐 (需等待用户点击)
             initAudio();
 
-            // 异步启动手势识别，不阻塞页面加载
             initMediaPipe().catch(e => {
                 console.error("MediaPipe加载失败", e);
                 showToast("手势模块加载失败，请检查网络或刷新重试", 5000);
@@ -433,7 +429,7 @@
             const container = document.getElementById('canvas-container');
             scene = new THREE.Scene();
             scene.background = new THREE.Color(CONFIG.colors.bg);
-            scene.fog = new THREE.FogExp2(CONFIG.colors.bg, 0.01); 
+            scene.fog = new THREE.FogExp2(CONFIG.colors.bg, 0.015); 
 
             camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
             camera.position.set(0, 2, CONFIG.camera.z); 
@@ -443,7 +439,9 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
             renderer.toneMapping = THREE.ReinhardToneMapping; 
-            renderer.toneMappingExposure = 2.2; 
+            
+            renderer.toneMappingExposure = 1.0; 
+            
             container.appendChild(renderer.domElement);
 
             mainGroup = new THREE.Group();
@@ -458,34 +456,35 @@
         }
 
         function setupLights() {
-            const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+            const ambient = new THREE.AmbientLight(0xffffff, 0.4);
             scene.add(ambient);
 
-            const innerLight = new THREE.PointLight(0xffaa00, 2, 20);
+            const innerLight = new THREE.PointLight(0xffaa00, 0.8, 20);
             innerLight.position.set(0, 5, 0);
             mainGroup.add(innerLight);
 
-            const spotGold = new THREE.SpotLight(0xffcc66, 1200);
+            const spotGold = new THREE.SpotLight(0xffcc66, 400); 
             spotGold.position.set(30, 40, 40);
             spotGold.angle = 0.5;
             spotGold.penumbra = 0.5;
             scene.add(spotGold);
 
-            const spotBlue = new THREE.SpotLight(0x6688ff, 600);
+            const spotBlue = new THREE.SpotLight(0x6688ff, 200); 
             spotBlue.position.set(-30, 20, -30);
             scene.add(spotBlue);
             
-            const fill = new THREE.DirectionalLight(0xffeebb, 0.8);
+            const fill = new THREE.DirectionalLight(0xffeebb, 0.5);
             fill.position.set(0, 0, 50);
             scene.add(fill);
         }
 
         function setupPostProcessing() {
             const renderScene = new RenderPass(scene, camera);
+            
             const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
-            bloomPass.threshold = 0.7; 
-            bloomPass.strength = 0.45; 
-            bloomPass.radius = 0.4;
+            bloomPass.threshold = 0.9;  
+            bloomPass.strength = 0.15;  
+            bloomPass.radius = 0.2;
 
             composer = new EffectComposer(renderer);
             composer.addPass(renderScene);
@@ -510,9 +509,6 @@
             caneTexture.repeat.set(3, 3);
         }
 
-        /* =========================================================
-           雪花
-           ========================================================= */
         function createSnow() {
             const count = CONFIG.snow.count;
             const positions = new Float32Array(count * 3);
@@ -529,7 +525,7 @@
                 sizes[i]     = 0.5 + Math.random() * 2.4;
                 phases[i]    = Math.random() * Math.PI * 2;
                 speeds[i]    = 2.0 + Math.random() * 7.0;
-                opacities[i] = 0.30 + Math.random() * 0.70;
+                opacities[i] = 0.20 + Math.random() * 0.50;
             }
 
             const geometry = new THREE.BufferGeometry();
@@ -603,9 +599,6 @@
             snowGroup.rotation.y += dt * 0.02;
         }
 
-        /* =========================================================
-           顶部五角星
-           ========================================================= */
         function createStar() {
             const spikes = 5, outerR = 1.55, innerR = 0.63;
             const shape = new THREE.Shape();
@@ -625,15 +618,21 @@
             geo.center();
 
             const mat = new THREE.MeshStandardMaterial({
-                color: 0xffe9a8, emissive: 0xffb733, emissiveIntensity: 1.6,
-                metalness: 1.0, roughness: 0.15, transparent: true, opacity: 1.0, toneMapped: false
+                color: 0xffe9a8, 
+                emissive: 0xffb733, 
+                emissiveIntensity: 0.8, 
+                metalness: 1.0, 
+                roughness: 0.15, 
+                transparent: true, 
+                opacity: 1.0, 
+                toneMapped: false
             });
 
             starMesh = new THREE.Mesh(geo, mat);
             starMesh.position.set(0, STAR_Y, 0);
             scene.add(starMesh);
 
-            starPointLight = new THREE.PointLight(0xffcc66, 60, 45);
+            starPointLight = new THREE.PointLight(0xffcc66, 20, 45);
             starPointLight.position.set(0, STAR_Y, 0);
             scene.add(starPointLight);
 
@@ -641,9 +640,9 @@
             gc.width = gc.height = 256;
             const gctx = gc.getContext('2d');
             const grad = gctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-            grad.addColorStop(0.00, 'rgba(255, 250, 220, 1.00)');
-            grad.addColorStop(0.18, 'rgba(255, 220, 120, 0.65)');
-            grad.addColorStop(0.45, 'rgba(255, 180, 60, 0.18)');
+            grad.addColorStop(0.00, 'rgba(255, 250, 220, 0.8)');
+            grad.addColorStop(0.18, 'rgba(255, 220, 120, 0.4)');
+            grad.addColorStop(0.45, 'rgba(255, 180, 60, 0.1)');
             grad.addColorStop(1.00, 'rgba(255, 150, 30, 0.00)');
             gctx.fillStyle = grad;
             gctx.fillRect(0, 0, 256, 256);
@@ -655,7 +654,7 @@
                 map: gtex, color: 0xffe6b0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
             });
             starGlow = new THREE.Sprite(gmat);
-            starGlow.scale.set(9, 9, 1);
+            starGlow.scale.set(6, 6, 1); 
             starGlow.position.set(0, STAR_Y, 0);
             scene.add(starGlow);
         }
@@ -673,27 +672,26 @@
 
             starMesh.material.opacity = starFade;
             starMesh.visible = starFade > 0.001;
-            starMesh.material.emissiveIntensity = 1.0 + flicker * 3.2;
+            
+            starMesh.material.emissiveIntensity = 0.6 + flicker * 0.8; 
+            
             starMesh.scale.setScalar(pulse);
             starMesh.rotation.z = Math.sin(t * 0.5) * 0.14;
 
             if (starGlow) {
-                const gs = 8.0 + flicker * 5.5;
+                const gs = 5.0 + flicker * 2.5;
                 starGlow.scale.set(gs, gs, 1);
-                starGlow.material.opacity = (0.40 + flicker * 0.50) * starFade;
+                starGlow.material.opacity = (0.15 + flicker * 0.25) * starFade;
                 starGlow.material.rotation += dt * 0.25;
                 starGlow.visible = starFade > 0.001;
             }
 
             if (starPointLight) {
-                starPointLight.intensity = (30 + flicker * 80) * starFade;
+                starPointLight.intensity = (10 + flicker * 15) * starFade;
                 starPointLight.visible = starFade > 0.001;
             }
         }
 
-        /* =========================================================
-           ★ 星愿粒子点阵系统
-           ========================================================= */
         function createWishStars() {
             const geometry = new THREE.BufferGeometry();
             wishStarPositions = new Float32Array(wishStarCount * 3);
@@ -740,15 +738,19 @@
             canvas.width = 64; canvas.height = 64;
             const ctx = canvas.getContext('2d');
             const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            
+            // ★ 调整贴图：中心更亮，边缘更锐利，防止糊在一起
             grad.addColorStop(0, 'rgba(255,255,255,1)');
-            grad.addColorStop(0.3, 'rgba(255,255,255,0.8)');
+            grad.addColorStop(0.2, 'rgba(255,255,255,0.8)');
+            grad.addColorStop(0.5, 'rgba(255,255,255,0.2)');
             grad.addColorStop(1, 'rgba(255,255,255,0)');
+            
             ctx.fillStyle = grad;
             ctx.fillRect(0, 0, 64, 64);
             const tex = new THREE.CanvasTexture(canvas);
 
             const material = new THREE.PointsMaterial({
-                size: 0.7,
+                size: 0.35, // ★ 大幅缩小粒子尺寸
                 map: tex,
                 vertexColors: true,
                 transparent: true,
@@ -789,11 +791,13 @@
             const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
             
             const tempPoints = [];
-            const step = 2; 
+            // ★ 步长设为 1，进行像素级扫描
+            const step = 1; 
             for (let y = 0; y < canvas.height; y += step) {
                 for (let x = 0; x < canvas.width; x += step) {
                     const alpha = imgData[(y * canvas.width + x) * 4 + 3];
-                    if (alpha > 160) {
+                    // ★ 阈值提高到 200，只保留最实心的笔画像素，去掉边缘毛边
+                    if (alpha > 200) {
                         tempPoints.push({ x, y });
                     }
                 }
@@ -826,6 +830,7 @@
             const pointCount = tempPoints.length;
             if (pointCount === 0) return;
 
+            // ★ 如果提取的像素点极多，均匀抽取分配给 28000 个粒子
             for (let i = 0; i < wishStarCount; i++) {
                 const pt = tempPoints[i % pointCount];
                 const px = (pt.x / canvas.width - 0.5) * targetWidth;
@@ -894,14 +899,12 @@
             
             wishStars.geometry.attributes.position.needsUpdate = true;
 
+            // ★ 动态闪烁时，依然保持极小的粒子尺寸
             if (wishStars.material) {
-                wishStars.material.size = 0.7 + Math.sin(currentTime * 4) * 0.1;
+                wishStars.material.size = 0.35 + Math.sin(currentTime * 4) * 0.05;
             }
         }
 
-        /* =========================================================
-           原树粒子
-           ========================================================= */
         class Particle {
             constructor(mesh, type, isDust = false) {
                 this.mesh = mesh;
@@ -1003,17 +1006,17 @@
             const candyGeo = new THREE.TubeGeometry(curve, 16, 0.08, 8, false);
 
             const goldMat = new THREE.MeshStandardMaterial({
-                color: CONFIG.colors.champagneGold, metalness: 1.0, roughness: 0.1,
-                envMapIntensity: 2.0, emissive: 0x443300, emissiveIntensity: 0.3
+                color: CONFIG.colors.champagneGold, metalness: 1.0, roughness: 0.2,
+                envMapIntensity: 1.0, emissive: 0x221100, emissiveIntensity: 0.2
             });
 
             const greenMat = new THREE.MeshStandardMaterial({
                 color: CONFIG.colors.deepGreen, metalness: 0.2, roughness: 0.8,
-                emissive: 0x002200, emissiveIntensity: 0.2 
+                emissive: 0x001100, emissiveIntensity: 0.1 
             });
 
             const redMat = new THREE.MeshPhysicalMaterial({
-                color: CONFIG.colors.accentRed, metalness: 0.3, roughness: 0.2, clearcoat: 1.0, emissive: 0x330000
+                color: CONFIG.colors.accentRed, metalness: 0.3, roughness: 0.2, clearcoat: 1.0, emissive: 0x220000
             });
             
             const candyMat = new THREE.MeshStandardMaterial({ map: caneTexture, roughness: 0.4 });
@@ -1047,7 +1050,7 @@
 
         function createDust() {
             const geo = new THREE.TetrahedronGeometry(0.08, 0);
-            const mat = new THREE.MeshBasicMaterial({ color: 0xffeebb, transparent: true, opacity: 0.8 });
+            const mat = new THREE.MeshBasicMaterial({ color: 0xffeebb, transparent: true, opacity: 0.5 }); 
             
             for(let i=0; i<CONFIG.particles.dustCount; i++) {
                  const mesh = new THREE.Mesh(geo, mat);
@@ -1075,7 +1078,7 @@
 
         function addPhotoToScene(texture) {
             const frameGeo = new THREE.BoxGeometry(1.4, 1.4, 0.05);
-            const frameMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.champagneGold, metalness: 1.0, roughness: 0.1 });
+            const frameMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.champagneGold, metalness: 1.0, roughness: 0.2 });
             const frame = new THREE.Mesh(frameGeo, frameMat);
 
             const photoGeo = new THREE.PlaneGeometry(1.2, 1.2);
@@ -1140,28 +1143,21 @@
             });
         }
 
-        /* =========================================================
-           音频控制
-           ========================================================= */
         function initAudio() {
             currentAudio = new Audio('易燃易爆炸.mp3');
             currentAudio.loop = true;  
             currentAudio.volume = 0.6; 
 
-            // 尝试静音播放（部分移动端允许静音自动播放）
             currentAudio.muted = true;
             currentAudio.play().then(() => {
                 isAudioPlaying = true;
                 document.getElementById('audio-toggle').innerText = '暂停';
-                // 播放成功后取消静音
                 currentAudio.muted = false;
             }).catch(err => {
-                console.warn('自动播放被拦截，等待交互:', err);
                 isAudioPlaying = false;
                 document.getElementById('audio-toggle').innerText = '播放';
             });
 
-            // 监听首次交互以播放（双重保险）
             const playOnInteraction = () => {
                 if (currentAudio && !isAudioPlaying) {
                     currentAudio.play().then(() => {
@@ -1199,14 +1195,12 @@
             }
         }
 
-        // --- 摄像头与手势识别 ---
         async function switchCamera() {
             if (stream) stream.getTracks().forEach(track => track.stop());
             currentCameraFacing = currentCameraFacing === 'user' ? 'environment' : 'user';
             await initCameraStream();
         }
 
-        // ★ 强化摄像头调用的兼容性
         async function initCameraStream() {
             try {
                 const constraints = {
@@ -1215,14 +1209,11 @@
                 stream = await navigator.mediaDevices.getUserMedia(constraints);
                 video.srcObject = stream;
                 
-                // 移动端需要确保 video 开始播放
                 video.onloadedmetadata = () => {
                     video.play();
                 };
             } catch (err) {
                 console.warn(`摄像头 (${currentCameraFacing}) 初始化失败，尝试回退:`, err);
-                
-                // 如果指定的摄像头打不开，尝试不带 facingMode 直接请求
                 try {
                     stream = await navigator.mediaDevices.getUserMedia({ video: true });
                     video.srcObject = stream;
@@ -1241,7 +1232,6 @@
                     "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
                 );
                 
-                // ★ 核心降级策略：先尝试 GPU，失败则降级为 CPU，兼容老旧手机
                 try {
                     handLandmarker = await HandLandmarker.createFromOptions(vision, {
                         baseOptions: {
@@ -1283,9 +1273,7 @@
                     try {
                         const result = handLandmarker.detectForVideo(video, performance.now());
                         processGestures(result);
-                    } catch (e) {
-                        // 忽略偶尔的检测错误，避免打断循环
-                    }
+                    } catch (e) {}
                 }
             }
             requestAnimationFrame(predictWebcam);
