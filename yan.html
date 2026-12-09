@@ -1,0 +1,1567 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>圣诞树 - 手势控制</title>
+    <style>
+        * { -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; overflow: hidden; background-color: #000000; font-family: 'Times New Roman', serif; touch-action: none; }
+        #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
+        
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 10; pointer-events: none;
+            display: flex; flex-direction: column; 
+            align-items: center;
+            padding-top: 30px;
+            box-sizing: border-box;
+        }
+
+        #loader {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 100;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 0.8s ease-out;
+        }
+        .loader-text {
+            color: #d4af37; font-size: 14px; letter-spacing: 4px; margin-top: 20px;
+            text-transform: uppercase; font-weight: 100;
+        }
+        .spinner {
+            width: 40px; height: 40px; border: 1px solid rgba(212, 175, 55, 0.2); 
+            border-top: 1px solid #d4af37; border-radius: 50%; 
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        h1 { 
+            color: #fceea7; font-size: 32px; margin: 0; font-weight: 400; 
+            letter-spacing: 4px; 
+            text-shadow: 0 0 50px rgba(252, 238, 167, 0.6); 
+            background: linear-gradient(to bottom, #fff, #eebb66);
+            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+            font-family: 'Cinzel', 'Times New Roman', serif;
+            opacity: 0.9;
+        }
+
+        .upload-wrapper {
+            margin-top: 15px;
+            pointer-events: auto;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            align-items: center;
+        }
+        
+        /* 横向按钮组 */
+        .action-row {
+            display: flex;
+            flex-direction: row;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .upload-btn {
+            background: rgba(20, 20, 20, 0.6); 
+            border: 1px solid rgba(212, 175, 55, 0.4); 
+            color: #d4af37; 
+            padding: 10px 0;
+            cursor: pointer; 
+            text-transform: uppercase; 
+            letter-spacing: 2px; 
+            font-size: 11px;
+            transition: all 0.4s;
+            display: inline-block;
+            backdrop-filter: blur(5px);
+            font-family: inherit;
+            width: 110px;
+            text-align: center;
+            box-sizing: border-box;
+        }
+        .upload-btn:active { 
+            background: #d4af37; 
+            color: #000; 
+        }
+
+        /* 音乐控制按钮（常驻显示） */
+        #audio-controls {
+            display: flex;
+            flex-direction: row;
+            gap: 10px;
+            justify-content: center;
+            margin-top: 0px;
+        }
+        .control-btn {
+            background: rgba(20, 20, 20, 0.6); 
+            border: 1px solid rgba(212, 175, 55, 0.4); 
+            color: #d4af37; 
+            padding: 6px 20px; 
+            cursor: pointer; 
+            font-size: 11px;
+            border-radius: 20px;
+            backdrop-filter: blur(5px);
+            font-family: inherit;
+            transition: all 0.3s;
+        }
+        .control-btn:active {
+            background: #d4af37;
+            color: #000;
+        }
+
+        .hint-text {
+            color: rgba(212, 175, 55, 0.6);
+            font-size: 10px;
+            margin-top: 0px;
+            letter-spacing: 1px;
+        }
+        #file-input { display: none; }
+
+        #wish-input-row {
+            display: none;
+            margin-top: 0px;
+            pointer-events: auto;
+            text-align: center;
+        }
+        #wish-text-input {
+            background: rgba(15, 15, 15, 0.85);
+            border: 1px solid rgba(212, 175, 55, 0.5);
+            color: #fceea7;
+            padding: 9px 12px;
+            font-size: 13px;
+            outline: none;
+            width: 170px;
+            font-family: 'Times New Roman', 'Microsoft YaHei', serif;
+            letter-spacing: 1px;
+            backdrop-filter: blur(5px);
+        }
+        #wish-text-input::placeholder {
+            color: rgba(212, 175, 55, 0.45);
+        }
+        #wish-submit-btn {
+            background: rgba(212, 175, 55, 0.18);
+            border: 1px solid rgba(212, 175, 55, 0.6);
+            color: #ffd966;
+            padding: 9px 14px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-left: 6px;
+            backdrop-filter: blur(5px);
+        }
+        #wish-submit-btn:active {
+            background: #d4af37;
+            color: #000;
+        }
+
+        #toast {
+            position: absolute;
+            top: 45%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.85);
+            border: 1px solid #d4af37;
+            color: #fceea7;
+            padding: 15px 25px;
+            border-radius: 8px;
+            font-size: 15px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.4s ease-out;
+            z-index: 50;
+            letter-spacing: 1px;
+            box-shadow: 0 0 20px rgba(212, 175, 55, 0.3);
+        }
+
+        .camera-selector {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            z-index: 10;
+            pointer-events: auto;
+        }
+        .camera-btn {
+            background: rgba(20, 20, 20, 0.6);
+            border: 1px solid rgba(212, 175, 55, 0.4);
+            color: #d4af37;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(5px);
+        }
+
+        .gesture-hint {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(212, 175, 55, 0.3);
+            border-radius: 8px;
+            padding: 10px 15px;
+            z-index: 10;
+            max-width: 250px;
+        }
+        .gesture-item {
+            color: rgba(212, 175, 55, 0.9);
+            font-size: 11px;
+            margin: 4px 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .gesture-icon {
+            font-size: 14px;
+            min-width: 20px;
+            text-align: center;
+        }
+
+        @media screen and (max-width: 480px) {
+            h1 { font-size: 26px; letter-spacing: 2px; }
+            #ui-layer { padding-top: 20px; }
+            .upload-btn { padding: 8px 0; font-size: 10px; width: 95px; }
+            .gesture-hint { max-width: 200px; padding: 8px 12px; }
+            .gesture-item { font-size: 10px; }
+            #wish-text-input { width: 130px; }
+        }
+
+        @media screen and (max-height: 500px) and (orientation: landscape) {
+            h1 { font-size: 22px; }
+            #ui-layer { padding-top: 10px; }
+            .upload-wrapper { margin-top: 5px; gap: 6px; }
+            .gesture-hint { bottom: 10px; left: 10px; }
+        }
+    </style>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap');
+    </style>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+                "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/+esm"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div id="loader">
+        <div class="spinner"></div>
+        <div class="loader-text">加载中...</div>
+    </div>
+
+    <div id="canvas-container"></div>
+    <div id="toast"></div>
+
+    <div id="ui-layer">
+        <h1>Merry Christmas</h1>
+        
+        <div class="upload-wrapper">
+            <!-- 只保留照片和心愿按钮 -->
+            <div class="action-row">
+                <label class="upload-btn">
+                    添加照片
+                    <input type="file" id="file-input" multiple accept="image/*">
+                </label>
+                <button class="upload-btn" id="wish-btn">写下心愿</button>
+            </div>
+            
+            <!-- 音乐播放控制常驻显示 -->
+            <div id="audio-controls">
+                <button class="control-btn" id="audio-toggle">播放</button>
+                <button class="control-btn" id="audio-restart">重播</button>
+            </div>
+
+            <div id="wish-input-row">
+                <input type="text" id="wish-text-input" placeholder="输入想显示的一句话" maxlength="24">
+                <button id="wish-submit-btn">✦</button>
+            </div>
+            <div class="hint-text">使用手势控制圣诞树</div>
+        </div>
+    </div>
+
+    <div class="camera-selector">
+        <button class="camera-btn" id="camera-switch">🔄</button>
+    </div>
+
+    <div class="gesture-hint">
+        <div class="gesture-item"><span class="gesture-icon">🖐️</span> 张开手掌 - 散开模式</div>
+        <div class="gesture-item"><span class="gesture-icon">✊</span> 握拳 - 树形模式</div>
+        <div class="gesture-item"><span class="gesture-icon">👌</span> OK手势 - 聚焦照片</div>
+        <div class="gesture-item"><span class="gesture-icon">✌️</span> 剪刀手 - 星愿模式</div>
+        <div class="gesture-item"><span class="gesture-icon">🤙</span> 打电话 - 放大</div>
+        <div class="gesture-item"><span class="gesture-icon">👋</span> 挥手 - 缩小</div>
+    </div>
+
+    <video id="webcam" autoplay playsinline style="display:none;"></video>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'; 
+        import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+
+        // --- 配置 ---
+        const CONFIG = {
+            colors: {
+                bg: 0x000000, 
+                champagneGold: 0xffd966, 
+                deepGreen: 0x03180a,     
+                accentRed: 0x990000,     
+            },
+            particles: {
+                count: 620,     
+                dustCount: 800, 
+            },
+            camera: {
+                z: 55,
+                minZ: 25,
+                maxZ: 80
+            },
+            snow: {
+                count: 2200
+            },
+            photo: {
+                focusInterval: 2.6
+            }
+        };
+
+        const TREE_LAYERS = [
+            { yBottom: -10.0, yTop: -4.0, rBottom: 8.5, rTop: 3.2, weight: 0.46 },
+            { yBottom:  -3.6, yTop:  2.4, rBottom: 6.2, rTop: 2.2, weight: 0.33 },
+            { yBottom:   2.8, yTop:  9.2, rBottom: 4.2, rTop: 0.15, weight: 0.21 }
+        ];
+
+        const STAR_Y = 10.6;
+
+        const STATE = {
+            mode: 'TREE', 
+            focusTarget: null,
+            photoPlay: { index: 0, timer: 0 },
+            hand: { 
+                detected: false, 
+                x: 0, y: 0,
+                previousX: 0, previousY: 0,
+                movement: 0
+            },
+            rotation: { x: 0, y: 0 },
+            touch: {
+                isDragging: false, lastX: 0, lastY: 0, pinchDistance: 0
+            },
+            cameraZoom: CONFIG.camera.z,
+            lastGesture: { type: null, time: 0 }
+        };
+
+        let scene, camera, renderer, composer;
+        let mainGroup, snowGroup; 
+        let clock = new THREE.Clock();
+        let particleSystem = []; 
+        let photoParticles = [];
+        let defaultPhotoParticle = null;
+        let photoMeshGroup = new THREE.Group();
+        let handLandmarker, video, stream;
+        let caneTexture; 
+        let currentCameraFacing = 'environment';
+
+        // 音频相关全局变量
+        let currentAudio = null;
+        let isAudioPlaying = false;
+
+        let snowMaterial = null, snowPoints = null;
+        let starMesh = null, starGlow = null, starPointLight = null;
+        let starFade = 1;
+
+        // ★ 星愿文字与星星粒子系统
+        let wishText = 'Merry Christmas';
+        let wishStars = null;
+        let wishStarCount = 15000;       
+        let wishStarPositions = null;   
+        let wishStarStartPositions = null; 
+        let wishStarTargets = [];       
+        let wishStarDelays = null;      
+
+        async function init() {
+            initThree();
+            setupEnvironment(); 
+            setupLights();
+            createTextures();
+            createParticles(); 
+            createDust();     
+            createSnow();
+            createStar();
+            createDefaultPhotos();
+            
+            createWishStars();          
+            generateWishTargets(wishText); 
+
+            setupPostProcessing();
+            setupEvents();
+            
+            // 初始化背景音乐
+            initAudio();
+
+            await initMediaPipe();
+            
+            const loader = document.getElementById('loader');
+            loader.style.opacity = 0;
+            setTimeout(() => loader.remove(), 800);
+
+            animate();
+        }
+
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(CONFIG.colors.bg);
+            scene.fog = new THREE.FogExp2(CONFIG.colors.bg, 0.01); 
+
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 2, CONFIG.camera.z); 
+            STATE.cameraZoom = CONFIG.camera.z;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ReinhardToneMapping; 
+            renderer.toneMappingExposure = 2.2; 
+            container.appendChild(renderer.domElement);
+
+            mainGroup = new THREE.Group();
+            snowGroup = new THREE.Group();
+            scene.add(mainGroup);
+            scene.add(snowGroup);
+        }
+
+        function setupEnvironment() {
+            const pmremGenerator = new THREE.PMREMGenerator(renderer);
+            scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+        }
+
+        function setupLights() {
+            const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambient);
+
+            const innerLight = new THREE.PointLight(0xffaa00, 2, 20);
+            innerLight.position.set(0, 5, 0);
+            mainGroup.add(innerLight);
+
+            const spotGold = new THREE.SpotLight(0xffcc66, 1200);
+            spotGold.position.set(30, 40, 40);
+            spotGold.angle = 0.5;
+            spotGold.penumbra = 0.5;
+            scene.add(spotGold);
+
+            const spotBlue = new THREE.SpotLight(0x6688ff, 600);
+            spotBlue.position.set(-30, 20, -30);
+            scene.add(spotBlue);
+            
+            const fill = new THREE.DirectionalLight(0xffeebb, 0.8);
+            fill.position.set(0, 0, 50);
+            scene.add(fill);
+        }
+
+        function setupPostProcessing() {
+            const renderScene = new RenderPass(scene, camera);
+            const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+            bloomPass.threshold = 0.7; 
+            bloomPass.strength = 0.45; 
+            bloomPass.radius = 0.4;
+
+            composer = new EffectComposer(renderer);
+            composer.addPass(renderScene);
+            composer.addPass(bloomPass);
+        }
+
+        function createTextures() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0,0,128,128);
+            ctx.fillStyle = '#880000'; 
+            ctx.beginPath();
+            for(let i=-128; i<256; i+=32) {
+                ctx.moveTo(i, 0); ctx.lineTo(i+32, 128); ctx.lineTo(i+16, 128); ctx.lineTo(i-16, 0);
+            }
+            ctx.fill();
+            caneTexture = new THREE.CanvasTexture(canvas);
+            caneTexture.wrapS = THREE.RepeatWrapping;
+            caneTexture.wrapT = THREE.RepeatWrapping;
+            caneTexture.repeat.set(3, 3);
+        }
+
+        /* =========================================================
+           雪花
+           ========================================================= */
+        function createSnow() {
+            const count = CONFIG.snow.count;
+            const positions = new Float32Array(count * 3);
+            const sizes     = new Float32Array(count);
+            const phases    = new Float32Array(count);
+            const speeds    = new Float32Array(count);
+            const opacities = new Float32Array(count);
+
+            for (let i = 0; i < count; i++) {
+                positions[i * 3 + 0] = (Math.random() - 0.5) * 140;
+                positions[i * 3 + 1] = (Math.random() - 0.5) * 100;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 140;
+
+                sizes[i]     = 0.5 + Math.random() * 2.4;
+                phases[i]    = Math.random() * Math.PI * 2;
+                speeds[i]    = 2.0 + Math.random() * 7.0;
+                opacities[i] = 0.30 + Math.random() * 0.70;
+            }
+
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('aSize',    new THREE.BufferAttribute(sizes, 1));
+            geometry.setAttribute('aPhase',   new THREE.BufferAttribute(phases, 1));
+            geometry.setAttribute('aSpeed',   new THREE.BufferAttribute(speeds, 1));
+            geometry.setAttribute('aOpacity', new THREE.BufferAttribute(opacities, 1));
+
+            snowMaterial = new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime:       { value: 0 },
+                    uPixelRatio: { value: renderer.getPixelRatio() },
+                    uSizeScale:  { value: 90.0 }
+                },
+                vertexShader: `
+                    attribute float aSize;
+                    attribute float aPhase;
+                    attribute float aSpeed;
+                    attribute float aOpacity;
+
+                    uniform float uTime;
+                    uniform float uPixelRatio;
+                    uniform float uSizeScale;
+
+                    varying float vOpacity;
+
+                    void main() {
+                        vec3 p = position;
+                        p.y = mod(p.y - uTime * aSpeed + 50.0, 100.0) - 50.0;
+                        p.x += sin(uTime * 0.60 + aPhase) * 3.0
+                             + sin(uTime * 1.70 + aPhase * 2.3) * 0.9;
+                        p.z += cos(uTime * 0.50 + aPhase * 1.4) * 3.0
+                             + cos(uTime * 1.40 + aPhase * 1.9) * 0.9;
+
+                        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+                        gl_PointSize = aSize * uSizeScale * uPixelRatio / max(-mvPosition.z, 1.0);
+
+                        float dist = -mvPosition.z;
+                        float fade = 1.0 - smoothstep(70.0, 160.0, dist);
+                        fade *= smoothstep(1.5, 9.0, dist);
+
+                        float twinkle = 0.55 + 0.45 * sin(uTime * 3.0 + aPhase * 5.0);
+                        vOpacity = aOpacity * fade * twinkle;
+
+                        gl_Position = projectionMatrix * mvPosition;
+                    }
+                `,
+                fragmentShader: `
+                    varying float vOpacity;
+                    void main() {
+                        vec2 uv = gl_PointCoord - vec2(0.5);
+                        float d = length(uv);
+                        if (d > 0.5) discard;
+                        float alpha = pow(smoothstep(0.5, 0.0, d), 2.2);
+                        float core = smoothstep(0.22, 0.0, d);
+                        vec3 col = mix(vec3(0.62, 0.78, 1.0), vec3(1.0, 0.99, 0.94), core);
+                        gl_FragColor = vec4(col, alpha * vOpacity);
+                    }
+                `,
+                transparent: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
+            });
+
+            snowPoints = new THREE.Points(geometry, snowMaterial);
+            snowPoints.frustumCulled = false;
+            snowGroup.add(snowPoints);
+        }
+
+        function updateSnow(dt) {
+            if (snowMaterial) snowMaterial.uniforms.uTime.value = clock.elapsedTime;
+            snowGroup.rotation.y += dt * 0.02;
+        }
+
+        /* =========================================================
+           顶部五角星
+           ========================================================= */
+        function createStar() {
+            const spikes = 5, outerR = 1.55, innerR = 0.63;
+            const shape = new THREE.Shape();
+            for (let i = 0; i < spikes * 2; i++) {
+                const r = (i % 2 === 0) ? outerR : innerR;
+                const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+                const x = Math.cos(a) * r;
+                const y = Math.sin(a) * r;
+                if (i === 0) shape.moveTo(x, y);
+                else shape.lineTo(x, y);
+            }
+            shape.closePath();
+
+            const geo = new THREE.ExtrudeGeometry(shape, {
+                depth: 0.30, bevelEnabled: true, bevelThickness: 0.10, bevelSize: 0.10, bevelSegments: 2, curveSegments: 1
+            });
+            geo.center();
+
+            const mat = new THREE.MeshStandardMaterial({
+                color: 0xffe9a8, emissive: 0xffb733, emissiveIntensity: 1.6,
+                metalness: 1.0, roughness: 0.15, transparent: true, opacity: 1.0, toneMapped: false
+            });
+
+            starMesh = new THREE.Mesh(geo, mat);
+            starMesh.position.set(0, STAR_Y, 0);
+            scene.add(starMesh);
+
+            starPointLight = new THREE.PointLight(0xffcc66, 60, 45);
+            starPointLight.position.set(0, STAR_Y, 0);
+            scene.add(starPointLight);
+
+            const gc = document.createElement('canvas');
+            gc.width = gc.height = 256;
+            const gctx = gc.getContext('2d');
+            const grad = gctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+            grad.addColorStop(0.00, 'rgba(255, 250, 220, 1.00)');
+            grad.addColorStop(0.18, 'rgba(255, 220, 120, 0.65)');
+            grad.addColorStop(0.45, 'rgba(255, 180, 60, 0.18)');
+            grad.addColorStop(1.00, 'rgba(255, 150, 30, 0.00)');
+            gctx.fillStyle = grad;
+            gctx.fillRect(0, 0, 256, 256);
+
+            const gtex = new THREE.CanvasTexture(gc);
+            gtex.colorSpace = THREE.SRGBColorSpace;
+
+            const gmat = new THREE.SpriteMaterial({
+                map: gtex, color: 0xffe6b0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+            });
+            starGlow = new THREE.Sprite(gmat);
+            starGlow.scale.set(9, 9, 1);
+            starGlow.position.set(0, STAR_Y, 0);
+            scene.add(starGlow);
+        }
+
+        function updateStar(dt) {
+            if (!starMesh) return;
+            const t = clock.elapsedTime;
+
+            const flicker = 0.55 + 0.45 * Math.sin(t * 5.3) * Math.sin(t * 2.1 + 1.0);
+            const pulse = 1.0 + 0.06 * Math.sin(t * 2.4);
+
+            const targetFade = 1; 
+            starFade += (targetFade - starFade) * 4.0 * dt;
+            if (starFade < 0.005) starFade = 0;
+
+            starMesh.material.opacity = starFade;
+            starMesh.visible = starFade > 0.001;
+            starMesh.material.emissiveIntensity = 1.0 + flicker * 3.2;
+            starMesh.scale.setScalar(pulse);
+            starMesh.rotation.z = Math.sin(t * 0.5) * 0.14;
+
+            if (starGlow) {
+                const gs = 8.0 + flicker * 5.5;
+                starGlow.scale.set(gs, gs, 1);
+                starGlow.material.opacity = (0.40 + flicker * 0.50) * starFade;
+                starGlow.material.rotation += dt * 0.25;
+                starGlow.visible = starFade > 0.001;
+            }
+
+            if (starPointLight) {
+                starPointLight.intensity = (30 + flicker * 80) * starFade;
+                starPointLight.visible = starFade > 0.001;
+            }
+        }
+
+        /* =========================================================
+           ★ 星愿粒子点阵系统
+           ========================================================= */
+        function createWishStars() {
+            const geometry = new THREE.BufferGeometry();
+            wishStarPositions = new Float32Array(wishStarCount * 3);
+            wishStarStartPositions = new Float32Array(wishStarCount * 3);
+            wishStarDelays = new Float32Array(wishStarCount);
+            const colors = new Float32Array(wishStarCount * 3);
+
+            const palette = [
+                new THREE.Color(0xfff8e7),
+                new THREE.Color(0xffffff),
+                new THREE.Color(0xffe4b5),
+                new THREE.Color(0xf0f8ff),
+                new THREE.Color(0xfff0f5)
+            ];
+
+            for (let i = 0; i < wishStarCount; i++) {
+                const r = 40 + Math.random() * 50;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                const x = r * Math.sin(phi) * Math.cos(theta);
+                const y = r * Math.sin(phi) * Math.sin(theta);
+                const z = r * Math.cos(phi);
+
+                wishStarPositions[i*3] = x;
+                wishStarPositions[i*3+1] = y;
+                wishStarPositions[i*3+2] = z;
+
+                wishStarStartPositions[i*3] = x;
+                wishStarStartPositions[i*3+1] = y;
+                wishStarStartPositions[i*3+2] = z;
+
+                const c = palette[Math.floor(Math.random() * palette.length)];
+                colors[i*3] = c.r;
+                colors[i*3+1] = c.g;
+                colors[i*3+2] = c.b;
+
+                wishStarDelays[i] = Math.random() * 1.5; 
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(wishStarPositions, 3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad.addColorStop(0, 'rgba(255,255,255,1)');
+            grad.addColorStop(0.3, 'rgba(255,255,255,0.8)');
+            grad.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 64, 64);
+            const tex = new THREE.CanvasTexture(canvas);
+
+            const material = new THREE.PointsMaterial({
+                size: 0.7,
+                map: tex,
+                vertexColors: true,
+                transparent: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+                sizeAttenuation: true,
+                toneMapped: false
+            });
+
+            wishStars = new THREE.Points(geometry, material);
+            wishStars.frustumCulled = false;
+            wishStars.visible = false; 
+            scene.add(wishStars);      
+        }
+
+        function generateWishTargets(text) {
+            if (!text || !text.trim()) text = 'Merry Christmas';
+            text = text.trim();
+
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            const fontSize = 320;
+            const fontFamily = '"Microsoft YaHei", "PingFang SC", "Cinzel", "Times New Roman", serif';
+            ctx.font = `bold ${fontSize}px ${fontFamily}`;
+            const metrics = ctx.measureText(text);
+            
+            canvas.width = Math.ceil(metrics.width) + 120;
+            canvas.height = Math.ceil(fontSize * 1.6);
+            
+            ctx.font = `bold ${fontSize}px ${fontFamily}`;
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            
+            const tempPoints = [];
+            const step = 2; 
+            for (let y = 0; y < canvas.height; y += step) {
+                for (let x = 0; x < canvas.width; x += step) {
+                    const alpha = imgData[(y * canvas.width + x) * 4 + 3];
+                    if (alpha > 160) {
+                        tempPoints.push({ x, y });
+                    }
+                }
+            }
+
+            for (let i = tempPoints.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [tempPoints[i], tempPoints[j]] = [tempPoints[j], tempPoints[i]];
+            }
+
+            wishStarTargets = [];
+            
+            const pz = 15;
+            const dist = camera.position.z - pz; 
+            const vFOV = camera.fov * Math.PI / 180;
+            const visibleHeight = 2 * Math.tan(vFOV / 2) * dist;
+            const visibleWidth = visibleHeight * camera.aspect;
+            
+            const maxWidth3D = visibleWidth * 0.85;
+            const maxHeight3D = visibleHeight * 0.55;
+            
+            let targetWidth = maxWidth3D;
+            let targetHeight = targetWidth * (canvas.height / canvas.width);
+            
+            if (targetHeight > maxHeight3D) {
+                targetHeight = maxHeight3D;
+                targetWidth = targetHeight * (canvas.width / canvas.height);
+            }
+
+            const pointCount = tempPoints.length;
+            if (pointCount === 0) return;
+
+            for (let i = 0; i < wishStarCount; i++) {
+                const pt = tempPoints[i % pointCount];
+                const px = (pt.x / canvas.width - 0.5) * targetWidth;
+                const py = -(pt.y / canvas.height - 0.5) * targetHeight + 2.0; 
+                const pzJitter = pz + (Math.random() - 0.5) * 1.5; 
+
+                wishStarTargets.push(new THREE.Vector3(px, py, pzJitter));
+            }
+        }
+
+        function updateWishStars(dt) {
+            if (!wishStars) return;
+            
+            const positions = wishStars.geometry.attributes.position.array;
+            const currentTime = clock.elapsedTime;
+
+            if (STATE.mode === 'WISH') {
+                wishStars.visible = true;
+                
+                for (let i = 0; i < wishStarCount; i++) {
+                    const target = wishStarTargets[i];
+                    if (!target) continue;
+
+                    const delay = wishStarDelays[i];
+                    const speed = 1.0 + Math.sin(currentTime * 2 + i) * 0.1;
+                    
+                    const cx = positions[i*3];
+                    const cy = positions[i*3+1];
+                    const cz = positions[i*3+2];
+
+                    let actualLerp = speed * dt;
+                    if (currentTime % 100 < delay) actualLerp *= 0.1; 
+
+                    positions[i*3] += (target.x - cx) * actualLerp;
+                    positions[i*3+1] += (target.y - cy) * actualLerp;
+                    positions[i*3+2] += (target.z - cz) * actualLerp;
+                }
+            } else {
+                let anyMoving = false;
+                for (let i = 0; i < wishStarCount; i++) {
+                    const tx = wishStarStartPositions[i*3];
+                    const ty = wishStarStartPositions[i*3+1];
+                    const tz = wishStarStartPositions[i*3+2];
+
+                    const cx = positions[i*3];
+                    const cy = positions[i*3+1];
+                    const cz = positions[i*3+2];
+
+                    const dx = tx - cx;
+                    const dy = ty - cy;
+                    const dz = tz - cz;
+
+                    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || Math.abs(dz) > 0.5) {
+                        anyMoving = true;
+                        positions[i*3] += dx * dt * 1.5;
+                        positions[i*3+1] += dy * dt * 1.5;
+                        positions[i*3+2] += dz * dt * 1.5;
+                    } else {
+                        positions[i*3] = tx;
+                        positions[i*3+1] = ty;
+                        positions[i*3+2] = tz;
+                    }
+                }
+                if (!anyMoving) wishStars.visible = false;
+            }
+            
+            wishStars.geometry.attributes.position.needsUpdate = true;
+
+            if (wishStars.material) {
+                wishStars.material.size = 0.7 + Math.sin(currentTime * 4) * 0.1;
+            }
+        }
+
+        /* =========================================================
+           原树粒子
+           ========================================================= */
+        class Particle {
+            constructor(mesh, type, isDust = false) {
+                this.mesh = mesh;
+                this.type = type;
+                this.isDust = isDust;
+                
+                this.posTree = new THREE.Vector3();
+                this.posScatter = new THREE.Vector3();
+                this.baseScale = mesh.scale.x; 
+
+                const speedMult = (type === 'PHOTO') ? 0.3 : 2.0;
+                this.spinSpeed = new THREE.Vector3(
+                    (Math.random() - 0.5) * speedMult,
+                    (Math.random() - 0.5) * speedMult,
+                    (Math.random() - 0.5) * speedMult
+                );
+
+                this.calculatePositions();
+            }
+
+            calculatePositions() {
+                const rnd = Math.random();
+                let layer;
+                if (rnd < TREE_LAYERS[0].weight) layer = TREE_LAYERS[0];
+                else if (rnd < TREE_LAYERS[0].weight + TREE_LAYERS[1].weight) layer = TREE_LAYERS[1];
+                else layer = TREE_LAYERS[2];
+
+                const u = Math.random();
+                const y = layer.yBottom + (layer.yTop - layer.yBottom) * u;
+                const coneR = layer.rBottom + (layer.rTop - layer.rBottom) * u;
+                const r = coneR * (0.85 + Math.random() * 0.15);
+                const angle = Math.random() * Math.PI * 2 + u * 4.0;
+                this.posTree.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+
+                let rScatter = this.isDust ? (12 + Math.random() * 20) : (8 + Math.random() * 12);
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                this.posScatter.set(
+                    rScatter * Math.sin(phi) * Math.cos(theta),
+                    rScatter * Math.sin(phi) * Math.sin(theta),
+                    rScatter * Math.cos(phi)
+                );
+            }
+
+            update(dt, mode, focusTargetMesh) {
+                let target = this.posTree;
+                
+                if (mode === 'SCATTER') {
+                    target = this.posScatter;
+                } else if (mode === 'FOCUS') {
+                    if (this.mesh === focusTargetMesh) {
+                        const desiredWorldPos = new THREE.Vector3(0, 2, camera.position.z - 20);
+                        const invMatrix = new THREE.Matrix4().copy(mainGroup.matrixWorld).invert();
+                        target = desiredWorldPos.applyMatrix4(invMatrix);
+                    } else {
+                        target = this.posScatter;
+                    }
+                }
+
+                const lerpSpeed = (mode === 'FOCUS' && this.mesh === focusTargetMesh) ? 5.0 : 2.0; 
+                this.mesh.position.lerp(target, lerpSpeed * dt);
+
+                if (mode === 'SCATTER') {
+                    this.mesh.rotation.x += this.spinSpeed.x * dt;
+                    this.mesh.rotation.y += this.spinSpeed.y * dt;
+                    this.mesh.rotation.z += this.spinSpeed.z * dt;
+                } else if (mode === 'TREE' || mode === 'WISH') {
+                    this.mesh.rotation.x = THREE.MathUtils.lerp(this.mesh.rotation.x, 0, dt);
+                    this.mesh.rotation.z = THREE.MathUtils.lerp(this.mesh.rotation.z, 0, dt);
+                    this.mesh.rotation.y += 0.5 * dt; 
+                }
+                
+                if (mode === 'FOCUS' && this.mesh === focusTargetMesh) {
+                    this.mesh.lookAt(camera.position); 
+                }
+
+                let s = this.baseScale;
+                if (this.isDust) {
+                    s = this.baseScale * (0.8 + 0.4 * Math.sin(clock.elapsedTime * 4 + this.mesh.id));
+                    if (mode === 'TREE') s = 0; 
+                } else if (mode === 'SCATTER' && this.type === 'PHOTO') {
+                    s = this.baseScale * 2.5; 
+                } else if (mode === 'FOCUS') {
+                    if (this.mesh === focusTargetMesh) s = 4.2; 
+                    else s = this.baseScale * 0.8; 
+                }
+                
+                this.mesh.scale.lerp(new THREE.Vector3(s,s,s), 4*dt);
+            }
+        }
+
+        function createParticles() {
+            const sphereGeo = new THREE.SphereGeometry(0.5, 32, 32); 
+            const boxGeo = new THREE.BoxGeometry(0.55, 0.55, 0.55); 
+            const curve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0, -0.5, 0), new THREE.Vector3(0, 0.3, 0),
+                new THREE.Vector3(0.1, 0.5, 0), new THREE.Vector3(0.3, 0.4, 0)
+            ]);
+            const candyGeo = new THREE.TubeGeometry(curve, 16, 0.08, 8, false);
+
+            const goldMat = new THREE.MeshStandardMaterial({
+                color: CONFIG.colors.champagneGold, metalness: 1.0, roughness: 0.1,
+                envMapIntensity: 2.0, emissive: 0x443300, emissiveIntensity: 0.3
+            });
+
+            const greenMat = new THREE.MeshStandardMaterial({
+                color: CONFIG.colors.deepGreen, metalness: 0.2, roughness: 0.8,
+                emissive: 0x002200, emissiveIntensity: 0.2 
+            });
+
+            const redMat = new THREE.MeshPhysicalMaterial({
+                color: CONFIG.colors.accentRed, metalness: 0.3, roughness: 0.2, clearcoat: 1.0, emissive: 0x330000
+            });
+            
+            const candyMat = new THREE.MeshStandardMaterial({ map: caneTexture, roughness: 0.4 });
+
+            for (let i = 0; i < CONFIG.particles.count; i++) {
+                const rand = Math.random();
+                let mesh, type;
+                
+                if (rand < 0.40) {
+                    mesh = new THREE.Mesh(boxGeo, greenMat); type = 'BOX';
+                } else if (rand < 0.70) {
+                    mesh = new THREE.Mesh(boxGeo, goldMat); type = 'GOLD_BOX';
+                } else if (rand < 0.92) {
+                    mesh = new THREE.Mesh(sphereGeo, goldMat); type = 'GOLD_SPHERE';
+                } else if (rand < 0.97) {
+                    mesh = new THREE.Mesh(sphereGeo, redMat); type = 'RED';
+                } else {
+                    mesh = new THREE.Mesh(candyGeo, candyMat); type = 'CANE';
+                }
+
+                const s = 0.4 + Math.random() * 0.5;
+                mesh.scale.set(s,s,s);
+                mesh.rotation.set(Math.random()*6, Math.random()*6, Math.random()*6);
+                
+                mainGroup.add(mesh);
+                particleSystem.push(new Particle(mesh, type, false));
+            }
+
+            mainGroup.add(photoMeshGroup);
+        }
+
+        function createDust() {
+            const geo = new THREE.TetrahedronGeometry(0.08, 0);
+            const mat = new THREE.MeshBasicMaterial({ color: 0xffeebb, transparent: true, opacity: 0.8 });
+            
+            for(let i=0; i<CONFIG.particles.dustCount; i++) {
+                 const mesh = new THREE.Mesh(geo, mat);
+                 mesh.scale.setScalar(0.5 + Math.random());
+                 mainGroup.add(mesh);
+                 particleSystem.push(new Particle(mesh, 'DUST', true));
+            }
+        }
+
+        function createDefaultPhotos() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#050505'; ctx.fillRect(0,0,512,512);
+            ctx.strokeStyle = '#eebb66'; ctx.lineWidth = 15; ctx.strokeRect(20,20,472,472);
+            ctx.font = '500 60px Times New Roman'; ctx.fillStyle = '#eebb66';
+            ctx.textAlign = 'center'; 
+            ctx.fillText("JOYEUX", 256, 230);
+            ctx.fillText("NOEL", 256, 300);
+            
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            defaultPhotoParticle = addPhotoToScene(tex);
+        }
+
+        function addPhotoToScene(texture) {
+            const frameGeo = new THREE.BoxGeometry(1.4, 1.4, 0.05);
+            const frameMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.champagneGold, metalness: 1.0, roughness: 0.1 });
+            const frame = new THREE.Mesh(frameGeo, frameMat);
+
+            const photoGeo = new THREE.PlaneGeometry(1.2, 1.2);
+            const photoMat = new THREE.MeshBasicMaterial({ map: texture });
+            const photo = new THREE.Mesh(photoGeo, photoMat);
+            photo.position.z = 0.04;
+
+            const group = new THREE.Group();
+            group.add(frame);
+            group.add(photo);
+            
+            const s = 0.8;
+            group.scale.set(s,s,s);
+            
+            photoMeshGroup.add(group);
+
+            const p = new Particle(group, 'PHOTO', false);
+            particleSystem.push(p);
+            photoParticles.push(p);
+            return p;
+        }
+
+        function removePhotoParticle(p) {
+            if (!p) return;
+            photoMeshGroup.remove(p.mesh);
+            p.mesh.traverse(o => {
+                if (o.geometry) o.geometry.dispose();
+                if (o.material) {
+                    if (o.material.map) o.material.map.dispose();
+                    o.material.dispose();
+                }
+            });
+            let i = particleSystem.indexOf(p);
+            if (i >= 0) particleSystem.splice(i, 1);
+            i = photoParticles.indexOf(p);
+            if (i >= 0) photoParticles.splice(i, 1);
+            if (STATE.focusTarget === p.mesh) {
+                STATE.focusTarget = null;
+                STATE.photoPlay.index = 0;
+                STATE.photoPlay.timer = 0;
+            }
+        }
+        
+        function handleImageUpload(e) {
+            const files = e.target.files;
+            if(!files.length) return;
+
+            if (defaultPhotoParticle) {
+                removePhotoParticle(defaultPhotoParticle);
+                defaultPhotoParticle = null;
+            }
+
+            Array.from(files).forEach(f => {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    new THREE.TextureLoader().load(ev.target.result, (t) => {
+                        t.colorSpace = THREE.SRGBColorSpace;
+                        addPhotoToScene(t);
+                    });
+                }
+                reader.readAsDataURL(f);
+            });
+        }
+
+        /* =========================================================
+           写死背景音乐：易燃易爆炸.mp3
+           ========================================================= */
+        function initAudio() {
+            // 与 HTML 放在同一目录下，直接写相对路径
+            currentAudio = new Audio('易燃易爆炸.mp3');
+            currentAudio.loop = true;  // 循环播放
+            currentAudio.volume = 0.6; // 音量大小
+
+            // 尝试自动播放
+            currentAudio.play().then(() => {
+                isAudioPlaying = true;
+                document.getElementById('audio-toggle').innerText = '暂停';
+            }).catch(err => {
+                console.warn('自动播放被拦截，等待用户交互:', err);
+                isAudioPlaying = false;
+                document.getElementById('audio-toggle').innerText = '播放';
+                showToast('点击屏幕任意位置播放《易燃易爆炸》🎵');
+                
+                // 监听首次交互以播放
+                const playOnInteraction = () => {
+                    if (currentAudio && !isAudioPlaying) {
+                        currentAudio.play().then(() => {
+                            isAudioPlaying = true;
+                            document.getElementById('audio-toggle').innerText = '暂停';
+                            showToast('🎵 《易燃易爆炸》开始播放');
+                        }).catch(e => console.error('播放失败', e));
+                    }
+                    document.removeEventListener('click', playOnInteraction);
+                    document.removeEventListener('touchstart', playOnInteraction);
+                };
+                document.addEventListener('click', playOnInteraction);
+                document.addEventListener('touchstart', playOnInteraction);
+            });
+        }
+
+        function updateFocusSequence(dt) {
+            if (photoParticles.length === 0) {
+                STATE.focusTarget = null;
+                return;
+            }
+            if (STATE.photoPlay.index >= photoParticles.length) STATE.photoPlay.index = 0;
+
+            const currentMesh = photoParticles[STATE.photoPlay.index].mesh;
+            if (STATE.focusTarget !== currentMesh) {
+                STATE.focusTarget = currentMesh;
+                STATE.photoPlay.timer = 0;
+            }
+
+            if (photoParticles.length > 1) {
+                STATE.photoPlay.timer += dt;
+                if (STATE.photoPlay.timer >= CONFIG.photo.focusInterval) {
+                    STATE.photoPlay.timer = 0;
+                    STATE.photoPlay.index = (STATE.photoPlay.index + 1) % photoParticles.length;
+                    STATE.focusTarget = photoParticles[STATE.photoPlay.index].mesh;
+                }
+            }
+        }
+
+        // --- 摄像头与手势识别 ---
+        async function switchCamera() {
+            if (stream) stream.getTracks().forEach(track => track.stop());
+            currentCameraFacing = currentCameraFacing === 'environment' ? 'user' : 'environment';
+            await initCameraStream();
+        }
+
+        async function initCameraStream() {
+            try {
+                const constraints = {
+                    video: { facingMode: currentCameraFacing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }
+                };
+                stream = await navigator.mediaDevices.getUserMedia(constraints);
+                video.srcObject = stream;
+                const track = stream.getVideoTracks()[0];
+                const capabilities = track.getCapabilities();
+                if (capabilities.facingMode && !capabilities.facingMode.includes(currentCameraFacing)) {
+                    currentCameraFacing = currentCameraFacing === 'environment' ? 'user' : 'environment';
+                    await initCameraStream();
+                }
+            } catch (err) {
+                console.warn('摄像头初始化失败，尝试切换:', err);
+                currentCameraFacing = currentCameraFacing === 'environment' ? 'user' : 'environment';
+                try {
+                    await initCameraStream();
+                } catch (err2) {
+                    console.error('所有摄像头初始化失败:', err2);
+                    alert('无法访问摄像头，请确保已授予权限。');
+                }
+            }
+        }
+
+        async function initMediaPipe() {
+            try {
+                video = document.getElementById('webcam');
+                const vision = await FilesetResolver.forVisionTasks(
+                    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
+                );
+                handLandmarker = await HandLandmarker.createFromOptions(vision, {
+                    baseOptions: {
+                        modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
+                        delegate: "GPU"
+                    },
+                    runningMode: "VIDEO",
+                    numHands: 1
+                });
+                
+                if (navigator.mediaDevices?.getUserMedia) {
+                    await initCameraStream();
+                    video.addEventListener("loadeddata", predictWebcam);
+                }
+            } catch (err) {
+                console.warn('MediaPipe初始化失败:', err);
+            }
+        }
+
+        let lastVideoTime = -1;
+        async function predictWebcam() {
+            if (video.currentTime !== lastVideoTime) {
+                lastVideoTime = video.currentTime;
+                if (handLandmarker) {
+                    const result = handLandmarker.detectForVideo(video, performance.now());
+                    processGestures(result);
+                }
+            }
+            requestAnimationFrame(predictWebcam);
+        }
+
+        function isFingerCurled(lm, tipIdx, pipIdx, mcpIdx) {
+            const tip = lm[tipIdx];
+            const pip = lm[pipIdx];
+            const mcp = lm[mcpIdx];
+            const wrist = lm[0];
+            const tipToWrist = Math.hypot(tip.x - wrist.x, tip.y - wrist.y, tip.z - wrist.z);
+            const mcpToWrist = Math.hypot(mcp.x - wrist.x, mcp.y - wrist.y, mcp.z - wrist.z);
+            const tipBelowPip = tip.y > pip.y + 0.02;
+            return (tipToWrist < mcpToWrist * 0.85) || tipBelowPip;
+        }
+
+        function isThumbCurled(lm) {
+            const thumbTip = lm[4];
+            const thumbMcp = lm[2];
+            const indexMcp = lm[5];
+            const thumbToIndex = Math.hypot(thumbTip.x - indexMcp.x, thumbTip.y - indexMcp.y);
+            const thumbLength = Math.hypot(thumbTip.x - thumbMcp.x, thumbTip.y - thumbMcp.y);
+            return thumbToIndex < 0.1 || thumbLength < 0.08;
+        }
+
+        function isVictoryGesture(lm) {
+            const indexOut = !isFingerCurled(lm, 8, 6, 5);
+            const middleOut = !isFingerCurled(lm, 12, 10, 9);
+            const ringCurled = isFingerCurled(lm, 16, 14, 13);
+            const pinkyCurled = isFingerCurled(lm, 20, 18, 17);
+            return indexOut && middleOut && (ringCurled || pinkyCurled);
+        }
+
+        function isCallGesture(lm) {
+            const thumbOut = !isThumbCurled(lm);
+            const pinkyOut = !isFingerCurled(lm, 20, 18, 17);
+            const otherCurled = isFingerCurled(lm, 8, 6, 5) && isFingerCurled(lm, 12, 10, 9);
+            return thumbOut && pinkyOut && otherCurled;
+        }
+
+        function calculateHandMovement(currentX, currentY, prevX, prevY) {
+            return Math.hypot(currentX - prevX, currentY - prevY);
+        }
+
+        function processGestures(result) {
+            const now = Date.now();
+            const gestureCooldown = 800; 
+            const canProcessGesture = now - STATE.lastGesture.time > gestureCooldown;
+            
+            if (result.landmarks && result.landmarks.length > 0) {
+                STATE.hand.detected = true;
+                const lm = result.landmarks[0];
+                
+                STATE.hand.previousX = STATE.hand.x;
+                STATE.hand.previousY = STATE.hand.y;
+                STATE.hand.x = (lm[9].x - 0.5) * 2; 
+                STATE.hand.y = (lm[9].y - 0.5) * 2;
+                STATE.hand.movement = calculateHandMovement(
+                    STATE.hand.x, STATE.hand.y, STATE.hand.previousX, STATE.hand.previousY
+                );
+
+                const indexCurled = isFingerCurled(lm, 8, 6, 5);
+                const middleCurled = isFingerCurled(lm, 12, 10, 9);
+                const ringCurled = isFingerCurled(lm, 16, 14, 13);
+                const pinkyCurled = isFingerCurled(lm, 20, 18, 17);
+                
+                const curledCount = [indexCurled, middleCurled, ringCurled, pinkyCurled].filter(Boolean).length;
+                
+                const thumbTip = lm[4];
+                const indexTip = lm[8];
+                const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y, thumbTip.z - indexTip.z);
+                const isPinching = pinchDist < 0.08;
+                
+                const isOkGesture = isPinching && !middleCurled && !ringCurled && !pinkyCurled;
+                const isVictory = isVictoryGesture(lm);
+                const callGesture = isCallGesture(lm);
+                const isWaving = STATE.hand.movement > 0.15 && curledCount <= 1;
+                
+                if (canProcessGesture) {
+                    if (callGesture) {
+                        STATE.cameraZoom = Math.max(CONFIG.camera.minZ, STATE.cameraZoom - 5);
+                        camera.position.z = STATE.cameraZoom;
+                        STATE.lastGesture = { type: 'CALL', time: now };
+                        return;
+                    }
+                    
+                    if (isWaving) {
+                        STATE.cameraZoom = Math.min(CONFIG.camera.maxZ, STATE.cameraZoom + 5);
+                        camera.position.z = STATE.cameraZoom;
+                        STATE.lastGesture = { type: 'WAVE', time: now };
+                        return;
+                    }
+                }
+                
+                if (isOkGesture) {
+                    if (STATE.mode !== 'FOCUS') {
+                        STATE.mode = 'FOCUS';
+                        STATE.photoPlay.index = 0;
+                        STATE.photoPlay.timer = 0;
+                        STATE.focusTarget = null;
+                    }
+                } else if (isVictory) {
+                    if (STATE.mode !== 'WISH') {
+                        STATE.mode = 'WISH';
+                        STATE.focusTarget = null;
+                    }
+                } else if (curledCount >= 3) {
+                    STATE.mode = 'TREE';
+                    STATE.focusTarget = null;
+                } else if (curledCount <= 1 && !isPinching) {
+                    STATE.mode = 'SCATTER';
+                    STATE.focusTarget = null;
+                }
+            } else {
+                STATE.hand.detected = false;
+            }
+        }
+
+        function setupEvents() {
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                composer.setSize(window.innerWidth, window.innerHeight);
+                if (snowMaterial) {
+                    snowMaterial.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+                }
+                generateWishTargets(wishText);
+            });
+            
+            document.getElementById('file-input').addEventListener('change', handleImageUpload);
+            document.getElementById('camera-switch').addEventListener('click', switchCamera);
+
+            const wishBtn = document.getElementById('wish-btn');
+            const wishInputRow = document.getElementById('wish-input-row');
+            const wishTextInput = document.getElementById('wish-text-input');
+            const wishSubmitBtn = document.getElementById('wish-submit-btn');
+            const toast = document.getElementById('toast');
+
+            // 音乐控制按钮点击事件
+            document.getElementById('audio-toggle').addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!currentAudio) return;
+                if (isAudioPlaying) {
+                    currentAudio.pause();
+                    isAudioPlaying = false;
+                    e.target.innerText = '播放';
+                } else {
+                    currentAudio.play();
+                    isAudioPlaying = true;
+                    e.target.innerText = '暂停';
+                }
+            });
+
+            document.getElementById('audio-restart').addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!currentAudio) return;
+                currentAudio.currentTime = 0;
+                currentAudio.play();
+                isAudioPlaying = true;
+                document.getElementById('audio-toggle').innerText = '暂停';
+            });
+
+            window.showToast = function(msg) {
+                toast.innerText = msg;
+                toast.style.opacity = 1;
+                setTimeout(() => { toast.style.opacity = 0; }, 3000);
+            };
+
+            wishBtn.addEventListener('click', () => {
+                const showing = wishInputRow.style.display === 'block';
+                wishInputRow.style.display = showing ? 'none' : 'block';
+                if (!showing) {
+                    wishTextInput.value = wishText;
+                    setTimeout(() => wishTextInput.focus(), 50);
+                }
+            });
+
+            const submitWish = () => {
+                const val = wishTextInput.value.trim();
+                wishText = val || 'Merry Christmas';
+                generateWishTargets(wishText); 
+                wishInputRow.style.display = 'none';
+                showToast('心愿已保存，请比出 ✌️ 手势召唤星愿');
+            };
+
+            wishSubmitBtn.addEventListener('click', submitWish);
+            wishTextInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    submitWish();
+                }
+            });
+
+            const canvas = renderer.domElement;
+            
+            canvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    STATE.touch.isDragging = true;
+                    STATE.touch.lastX = e.touches[0].clientX;
+                    STATE.touch.lastY = e.touches[0].clientY;
+                } else if (e.touches.length === 2) {
+                    STATE.touch.pinchDistance = getPinchDistance(e.touches);
+                }
+            }, { passive: true });
+
+            canvas.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1 && STATE.touch.isDragging) {
+                    const deltaX = e.touches[0].clientX - STATE.touch.lastX;
+                    const deltaY = e.touches[0].clientY - STATE.touch.lastY;
+                    
+                    STATE.rotation.y += deltaX * 0.008;
+                    STATE.rotation.x += deltaY * 0.004;
+                    STATE.rotation.x = Math.max(-0.5, Math.min(0.5, STATE.rotation.x));
+                    
+                    STATE.touch.lastX = e.touches[0].clientX;
+                    STATE.touch.lastY = e.touches[0].clientY;
+                } else if (e.touches.length === 2) {
+                    const newDistance = getPinchDistance(e.touches);
+                    const scale = newDistance / STATE.touch.pinchDistance;
+                    STATE.cameraZoom = Math.max(CONFIG.camera.minZ, Math.min(CONFIG.camera.maxZ, STATE.cameraZoom / scale));
+                    camera.position.z = STATE.cameraZoom;
+                    STATE.touch.pinchDistance = newDistance;
+                }
+            }, { passive: true });
+
+            canvas.addEventListener('touchend', () => {
+                STATE.touch.isDragging = false;
+            }, { passive: true });
+
+            canvas.addEventListener('mousedown', (e) => {
+                STATE.touch.isDragging = true;
+                STATE.touch.lastX = e.clientX;
+                STATE.touch.lastY = e.clientY;
+            });
+
+            canvas.addEventListener('mousemove', (e) => {
+                if (STATE.touch.isDragging) {
+                    const deltaX = e.clientX - STATE.touch.lastX;
+                    const deltaY = e.clientY - STATE.touch.lastY;
+                    
+                    STATE.rotation.y += deltaX * 0.008;
+                    STATE.rotation.x += deltaY * 0.004;
+                    STATE.rotation.x = Math.max(-0.5, Math.min(0.5, STATE.rotation.x));
+                    
+                    STATE.touch.lastX = e.clientX;
+                    STATE.touch.lastY = e.clientY;
+                }
+            });
+
+            canvas.addEventListener('mouseup', () => {
+                STATE.touch.isDragging = false;
+            });
+
+            canvas.addEventListener('wheel', (e) => {
+                const delta = e.deltaY > 0 ? 2 : -2;
+                STATE.cameraZoom = Math.max(CONFIG.camera.minZ, Math.min(CONFIG.camera.maxZ, STATE.cameraZoom + delta));
+                camera.position.z = STATE.cameraZoom;
+            });
+        }
+
+        function getPinchDistance(touches) {
+            const dx = touches[0].clientX - touches[1].clientX;
+            const dy = touches[0].clientY - touches[1].clientY;
+            return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+
+            if (STATE.mode === 'FOCUS') {
+                updateFocusSequence(dt);
+            }
+
+            const autoRotate = !STATE.touch.isDragging;
+            
+            if (STATE.mode === 'SCATTER' && STATE.hand.detected) {
+                const targetRotY = STATE.hand.x * Math.PI * 0.9; 
+                const targetRotX = STATE.hand.y * Math.PI * 0.25;
+                STATE.rotation.y += (targetRotY - STATE.rotation.y) * 3.0 * dt;
+                STATE.rotation.x += (targetRotX - STATE.rotation.x) * 3.0 * dt;
+            } else if (autoRotate) {
+                if (STATE.mode === 'TREE') {
+                    STATE.rotation.y += 0.3 * dt;
+                    STATE.rotation.x += (0 - STATE.rotation.x) * 2.0 * dt;
+                } else if (STATE.mode === 'WISH') {
+                    STATE.rotation.y += 0.1 * dt;
+                    STATE.rotation.x += (0 - STATE.rotation.x) * 2.0 * dt;
+                } else {
+                    STATE.rotation.y += 0.1 * dt; 
+                }
+            }
+
+            mainGroup.rotation.y = STATE.rotation.y;
+            mainGroup.rotation.x = STATE.rotation.x;
+
+            particleSystem.forEach(p => p.update(dt, STATE.mode, STATE.focusTarget));
+            updateWishStars(dt);
+            updateSnow(dt);
+            updateStar(dt);
+
+            composer.render();
+        }
+
+        init();
+    </script>
+</body>
+</html>
