@@ -55,7 +55,6 @@
             align-items: center;
         }
         
-        /* 横向按钮组 */
         .action-row {
             display: flex;
             flex-direction: row;
@@ -86,7 +85,6 @@
             color: #000; 
         }
 
-        /* 音乐控制按钮（常驻显示） */
         #audio-controls {
             display: flex;
             flex-direction: row;
@@ -265,7 +263,6 @@
         <h1>Merry Christmas</h1>
         
         <div class="upload-wrapper">
-            <!-- 只保留照片和心愿按钮 -->
             <div class="action-row">
                 <label class="upload-btn">
                     添加照片
@@ -274,7 +271,6 @@
                 <button class="upload-btn" id="wish-btn">写下心愿</button>
             </div>
             
-            <!-- 音乐播放控制常驻显示 -->
             <div id="audio-controls">
                 <button class="control-btn" id="audio-toggle">播放</button>
                 <button class="control-btn" id="audio-restart">重播</button>
@@ -301,7 +297,8 @@
         <div class="gesture-item"><span class="gesture-icon">👋</span> 挥手 - 缩小</div>
     </div>
 
-    <video id="webcam" autoplay playsinline style="display:none;"></video>
+    <!-- 摄像头预览设为可见，方便用户确认摄像头是否工作 -->
+    <video id="webcam" autoplay playsinline muted style="position: absolute; bottom: 20px; right: 70px; width: 100px; height: 75px; object-fit: cover; border-radius: 8px; border: 2px solid rgba(212,175,55,0.5); opacity: 0.5; z-index: 99; transform: scaleX(-1);"></video>
 
     <script type="module">
         import * as THREE from 'three';
@@ -371,7 +368,7 @@
         let photoMeshGroup = new THREE.Group();
         let handLandmarker, video, stream;
         let caneTexture; 
-        let currentCameraFacing = 'environment';
+        let currentCameraFacing = 'user'; // 移动端默认前置，通常用于手势
 
         // 音频相关全局变量
         let currentAudio = null;
@@ -391,6 +388,15 @@
         let wishStarDelays = null;      
 
         async function init() {
+            // 注册全局提示函数
+            window.showToast = function(msg, duration=3000) {
+                const toast = document.getElementById('toast');
+                toast.innerText = msg;
+                toast.style.opacity = 1;
+                clearTimeout(window._toastTimer);
+                window._toastTimer = setTimeout(() => { toast.style.opacity = 0; }, duration);
+            };
+
             initThree();
             setupEnvironment(); 
             setupLights();
@@ -407,10 +413,14 @@
             setupPostProcessing();
             setupEvents();
             
-            // 初始化背景音乐
+            // 初始化背景音乐 (需等待用户点击)
             initAudio();
 
-            await initMediaPipe();
+            // 异步启动手势识别，不阻塞页面加载
+            initMediaPipe().catch(e => {
+                console.error("MediaPipe加载失败", e);
+                showToast("手势模块加载失败，请检查网络或刷新重试", 5000);
+            });
             
             const loader = document.getElementById('loader');
             loader.style.opacity = 0;
@@ -540,11 +550,9 @@
                     attribute float aPhase;
                     attribute float aSpeed;
                     attribute float aOpacity;
-
                     uniform float uTime;
                     uniform float uPixelRatio;
                     uniform float uSizeScale;
-
                     varying float vOpacity;
 
                     void main() {
@@ -1133,39 +1141,39 @@
         }
 
         /* =========================================================
-           写死背景音乐：易燃易爆炸.mp3
+           音频控制
            ========================================================= */
         function initAudio() {
-            // 与 HTML 放在同一目录下，直接写相对路径
             currentAudio = new Audio('易燃易爆炸.mp3');
-            currentAudio.loop = true;  // 循环播放
-            currentAudio.volume = 0.6; // 音量大小
+            currentAudio.loop = true;  
+            currentAudio.volume = 0.6; 
 
-            // 尝试自动播放
+            // 尝试静音播放（部分移动端允许静音自动播放）
+            currentAudio.muted = true;
             currentAudio.play().then(() => {
                 isAudioPlaying = true;
                 document.getElementById('audio-toggle').innerText = '暂停';
+                // 播放成功后取消静音
+                currentAudio.muted = false;
             }).catch(err => {
-                console.warn('自动播放被拦截，等待用户交互:', err);
+                console.warn('自动播放被拦截，等待交互:', err);
                 isAudioPlaying = false;
                 document.getElementById('audio-toggle').innerText = '播放';
-                showToast('点击屏幕任意位置播放《易燃易爆炸》🎵');
-                
-                // 监听首次交互以播放
-                const playOnInteraction = () => {
-                    if (currentAudio && !isAudioPlaying) {
-                        currentAudio.play().then(() => {
-                            isAudioPlaying = true;
-                            document.getElementById('audio-toggle').innerText = '暂停';
-                            showToast('🎵 《易燃易爆炸》开始播放');
-                        }).catch(e => console.error('播放失败', e));
-                    }
-                    document.removeEventListener('click', playOnInteraction);
-                    document.removeEventListener('touchstart', playOnInteraction);
-                };
-                document.addEventListener('click', playOnInteraction);
-                document.addEventListener('touchstart', playOnInteraction);
             });
+
+            // 监听首次交互以播放（双重保险）
+            const playOnInteraction = () => {
+                if (currentAudio && !isAudioPlaying) {
+                    currentAudio.play().then(() => {
+                        isAudioPlaying = true;
+                        document.getElementById('audio-toggle').innerText = '暂停';
+                    }).catch(e => console.error('播放失败', e));
+                }
+                document.removeEventListener('click', playOnInteraction);
+                document.removeEventListener('touchstart', playOnInteraction);
+            };
+            document.addEventListener('click', playOnInteraction);
+            document.addEventListener('touchstart', playOnInteraction);
         }
 
         function updateFocusSequence(dt) {
@@ -1194,10 +1202,11 @@
         // --- 摄像头与手势识别 ---
         async function switchCamera() {
             if (stream) stream.getTracks().forEach(track => track.stop());
-            currentCameraFacing = currentCameraFacing === 'environment' ? 'user' : 'environment';
+            currentCameraFacing = currentCameraFacing === 'user' ? 'environment' : 'user';
             await initCameraStream();
         }
 
+        // ★ 强化摄像头调用的兼容性
         async function initCameraStream() {
             try {
                 const constraints = {
@@ -1205,20 +1214,22 @@
                 };
                 stream = await navigator.mediaDevices.getUserMedia(constraints);
                 video.srcObject = stream;
-                const track = stream.getVideoTracks()[0];
-                const capabilities = track.getCapabilities();
-                if (capabilities.facingMode && !capabilities.facingMode.includes(currentCameraFacing)) {
-                    currentCameraFacing = currentCameraFacing === 'environment' ? 'user' : 'environment';
-                    await initCameraStream();
-                }
+                
+                // 移动端需要确保 video 开始播放
+                video.onloadedmetadata = () => {
+                    video.play();
+                };
             } catch (err) {
-                console.warn('摄像头初始化失败，尝试切换:', err);
-                currentCameraFacing = currentCameraFacing === 'environment' ? 'user' : 'environment';
+                console.warn(`摄像头 (${currentCameraFacing}) 初始化失败，尝试回退:`, err);
+                
+                // 如果指定的摄像头打不开，尝试不带 facingMode 直接请求
                 try {
-                    await initCameraStream();
+                    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                    video.srcObject = stream;
+                    video.onloadedmetadata = () => { video.play(); };
                 } catch (err2) {
-                    console.error('所有摄像头初始化失败:', err2);
-                    alert('无法访问摄像头，请确保已授予权限。');
+                    console.error('所有摄像头尝试均失败:', err2);
+                    showToast('⚠️ 无法访问摄像头，请检查是否允许权限', 5000);
                 }
             }
         }
@@ -1229,21 +1240,38 @@
                 const vision = await FilesetResolver.forVisionTasks(
                     "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
                 );
-                handLandmarker = await HandLandmarker.createFromOptions(vision, {
-                    baseOptions: {
-                        modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
-                        delegate: "GPU"
-                    },
-                    runningMode: "VIDEO",
-                    numHands: 1
-                });
+                
+                // ★ 核心降级策略：先尝试 GPU，失败则降级为 CPU，兼容老旧手机
+                try {
+                    handLandmarker = await HandLandmarker.createFromOptions(vision, {
+                        baseOptions: {
+                            modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
+                            delegate: "GPU"
+                        },
+                        runningMode: "VIDEO",
+                        numHands: 1
+                    });
+                } catch (gpuErr) {
+                    console.warn("GPU 初始化失败，降级到 CPU 模式:", gpuErr);
+                    handLandmarker = await HandLandmarker.createFromOptions(vision, {
+                        baseOptions: {
+                            modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
+                            delegate: "CPU"
+                        },
+                        runningMode: "VIDEO",
+                        numHands: 1
+                    });
+                }
                 
                 if (navigator.mediaDevices?.getUserMedia) {
                     await initCameraStream();
                     video.addEventListener("loadeddata", predictWebcam);
+                } else {
+                    showToast('⚠️ 当前浏览器不支持摄像头调用，请更换浏览器');
                 }
             } catch (err) {
                 console.warn('MediaPipe初始化失败:', err);
+                showToast('⚠️ AI 模型加载失败，请检查网络', 5000);
             }
         }
 
@@ -1252,8 +1280,12 @@
             if (video.currentTime !== lastVideoTime) {
                 lastVideoTime = video.currentTime;
                 if (handLandmarker) {
-                    const result = handLandmarker.detectForVideo(video, performance.now());
-                    processGestures(result);
+                    try {
+                        const result = handLandmarker.detectForVideo(video, performance.now());
+                        processGestures(result);
+                    } catch (e) {
+                        // 忽略偶尔的检测错误，避免打断循环
+                    }
                 }
             }
             requestAnimationFrame(predictWebcam);
@@ -1391,9 +1423,7 @@
             const wishInputRow = document.getElementById('wish-input-row');
             const wishTextInput = document.getElementById('wish-text-input');
             const wishSubmitBtn = document.getElementById('wish-submit-btn');
-            const toast = document.getElementById('toast');
 
-            // 音乐控制按钮点击事件
             document.getElementById('audio-toggle').addEventListener('click', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -1418,12 +1448,6 @@
                 isAudioPlaying = true;
                 document.getElementById('audio-toggle').innerText = '暂停';
             });
-
-            window.showToast = function(msg) {
-                toast.innerText = msg;
-                toast.style.opacity = 1;
-                setTimeout(() => { toast.style.opacity = 0; }, 3000);
-            };
 
             wishBtn.addEventListener('click', () => {
                 const showing = wishInputRow.style.display === 'block';
